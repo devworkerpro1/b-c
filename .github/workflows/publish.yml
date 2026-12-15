@@ -1,0 +1,27 @@
+name: Publish
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - run: |
+          gh run download "$RUN" --repo "$REPO" -n dist
+          V=$(cat version.txt)
+          if gh release view "v$V" --repo "$REPO" > /dev/null 2>&1; then
+            echo "v$V already released, skipping" >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh release create "v$V" --repo "$REPO" --target "$SHA" --title "v$V" --notes-file notes.txt
+            echo "released v$V" >> "$GITHUB_STEP_SUMMARY"
+          fi
